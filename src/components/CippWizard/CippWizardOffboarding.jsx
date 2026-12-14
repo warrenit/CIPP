@@ -21,6 +21,10 @@ import {
   getSharedMailboxLicenseReasons,
   useSharedMailboxLicenseData,
 } from '../CippComponents/CippSharedMailboxLicenseAlert'
+import {
+  CippOneDriveCopyAlert,
+  CippOneDriveCopyLibraryPicker,
+} from '../CippComponents/CippOneDriveCopyLibraryPicker'
 
 export const CippWizardOffboarding = (props) => {
   const { postUrl, formControl, onPreviousStep, onNextStep, currentStep } = props
@@ -32,8 +36,13 @@ export const CippWizardOffboarding = (props) => {
   const disableForwarding = useWatch({ control: formControl.control, name: 'disableForwarding' })
   const deleteUser = useWatch({ control: formControl.control, name: 'DeleteUser' })
   const convertToShared = useWatch({ control: formControl.control, name: 'ConvertToShared' })
+  const oneDriveCopyTo = useWatch({ control: formControl.control, name: 'OneDriveCopyTo' })
+  const oneDriveCopyLibrary = useWatch({ control: formControl.control, name: 'OneDriveCopyLibrary' })
+  const oneDriveCopySelected =
+    (Array.isArray(oneDriveCopyTo) ? oneDriveCopyTo.length > 0 : !!oneDriveCopyTo) ||
+    !!oneDriveCopyLibrary?.library?.value
 
-  // The HaloPSA ticket box is only meaningful when that integration is configured.
+  // The HaloPSA ticket box and the Sherweb decrease are only shown when those integrations are enabled.
   const integrationSettings = ApiGetCall({
     url: '/api/ListExtensionsConfig',
     queryKey: 'ListExtensionsConfig',
@@ -113,6 +122,10 @@ export const CippWizardOffboarding = (props) => {
         formControl.setValue('HIDDEN_defaultsSource', 'user')
       }
 
+      // Library and licence defaults belong to one tenant, so never carry them over to another
+      formControl.setValue('OneDriveCopyLibrary', tenantDefaults?.OneDriveCopyLibrary ?? null)
+      formControl.setValue('AddLicenses', tenantDefaults?.AddLicenses ?? null)
+
       // Mark that we've applied defaults for this tenant
       formControl.setValue('HIDDEN_appliedDefaultsForTenant', currentTenantId)
     }
@@ -124,6 +137,13 @@ export const CippWizardOffboarding = (props) => {
       formControl.setValue('KeepCopy', false)
     }
   }, [disableForwarding, formControl])
+
+  // The OneDrive copy only runs for a blocked account, so it turns Disable sign in on and keeps it on
+  useEffect(() => {
+    if (oneDriveCopySelected) {
+      formControl.setValue('DisableSignIn', true)
+    }
+  }, [oneDriveCopySelected, formControl])
 
   // Clear every field the UI disables when deleting the user, so submitted values match what is shown
   useEffect(() => {
@@ -141,6 +161,7 @@ export const CippWizardOffboarding = (props) => {
       formControl.setValue('NewGroupOwner', null)
       formControl.setValue('RemoveRoles', false)
       formControl.setValue('RemoveLicenses', false)
+      formControl.setValue('SherwebDecrease', false)
       formControl.setValue('RevokeSessions', false)
       formControl.setValue('DisableSignIn', false)
       formControl.setValue('ClearImmutableId', false)
@@ -154,6 +175,9 @@ export const CippWizardOffboarding = (props) => {
       formControl.setValue('AccessAutomap', null)
       formControl.setValue('AccessSendAs', null)
       formControl.setValue('AccessSendOnBehalf', null)
+      formControl.setValue('OneDriveCopyTo', null)
+      formControl.setValue('OneDriveCopyLibrary', null)
+      formControl.setValue('AddLicenses', null)
       formControl.setValue('forward', null)
       formControl.setValue('OOO', '')
     }
@@ -325,6 +349,70 @@ export const CippWizardOffboarding = (props) => {
                 formControl={formControl}
                 disabled={!!deleteUser}
               />
+              {integrationSettings?.data?.Sherweb?.Enabled === true && (
+                <CippFormCondition
+                  formControl={formControl}
+                  field="RemoveLicenses"
+                  compareType="is"
+                  compareValue={true}
+                >
+                  <CippFormComponent
+                    name="SherwebDecrease"
+                    label="Decrease the removed licences in Sherweb"
+                    type="switch"
+                    formControl={formControl}
+                    disabled={!!deleteUser}
+                  />
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                      display: 'block',
+                      mx: 1,
+                      mb: 1,
+                    }}
+                  >
+                    Schedules a decrease of one licence in Sherweb for each licence removed, just
+                    after the subscription next renews. It only goes ahead if a licence is still
+                    unassigned then.
+                  </Typography>
+                </CippFormCondition>
+              )}
+              <CippFormComponent
+                sx={{ m: 1 }}
+                name="AddLicenses"
+                label="Assign licences"
+                type="autoComplete"
+                placeholder="Leave blank if not needed"
+                formControl={formControl}
+                multiple={true}
+                creatable={false}
+                disabled={!!deleteUser}
+                api={{
+                  tenantFilter: currentTenant ? currentTenant.value : undefined,
+                  url: '/api/ListLicenses',
+                  labelField: (option) =>
+                    `${option.displayName || option.skuPartNumber} (${
+                      option.availableUnits || 0
+                    } available)`,
+                  valueField: 'skuId',
+                  data: { IncludeExcluded: true },
+                  queryKey: `ListLicenses-Available-${currentTenant ? currentTenant.value : 'default'}`,
+                  showRefresh: true,
+                }}
+              />
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  display: 'block',
+                  mx: 1,
+                  mb: 1,
+                }}
+              >
+                For example, a licence that keeps the mailbox archive. Remove Licenses leaves these
+                in place.
+              </Typography>
               <CippFormComponent
                 name="RevokeSessions"
                 label="Revoke all sessions"
@@ -337,7 +425,7 @@ export const CippWizardOffboarding = (props) => {
                 label="Disable Sign in"
                 type="switch"
                 formControl={formControl}
-                disabled={!!deleteUser}
+                disabled={!!deleteUser || oneDriveCopySelected}
               />
               <CippFormComponent
                 name="ClearImmutableId"
@@ -536,6 +624,41 @@ export const CippWizardOffboarding = (props) => {
                   },
                 }}
               />
+              <CippFormComponent
+                sx={{ m: 1 }}
+                name="OneDriveCopyTo"
+                label="Copy OneDrive to user(s)"
+                disabled={!!deleteUser}
+                type="autoComplete"
+                placeholder="Leave blank if not needed"
+                formControl={formControl}
+                multi
+                api={{
+                  tenantFilter: currentTenant ? currentTenant.value : undefined,
+                  labelField: (option) => `${option.displayName} (${option.userPrincipalName})`,
+                  valueField: 'id',
+                  url: '/api/ListGraphRequest',
+                  dataKey: 'Results',
+                  queryKey: `Offboarding-Users-${currentTenant ? currentTenant.value : 'default'}`,
+                  data: {
+                    Endpoint: 'users',
+                    manualPagination: true,
+                    $select: 'id,userPrincipalName,displayName',
+                    $count: true,
+                    $orderby: 'displayName',
+                    $top: 999,
+                  },
+                }}
+              />
+              <Box sx={{ m: 1, width: '100%' }}>
+                <CippOneDriveCopyLibraryPicker
+                  name="OneDriveCopyLibrary"
+                  formControl={formControl}
+                  tenantFilter={currentTenant ? currentTenant.value : undefined}
+                  disabled={!!deleteUser}
+                />
+                {oneDriveCopySelected && <CippOneDriveCopyAlert />}
+              </Box>
               <Typography variant="subtitle2" sx={{ mt: 3 }} gutterBottom>
                 Email Forwarding
               </Typography>

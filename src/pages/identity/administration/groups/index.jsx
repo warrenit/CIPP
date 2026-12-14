@@ -18,6 +18,11 @@ const Page = () => {
       value: [{ id: 'membershipRule', value: 'memberOf', filterFn: 'contains' }],
       type: 'column',
     },
+    {
+      filterName: 'Hard Deletion Protection',
+      value: [{ id: 'isHardDeleteProtectionEnabled', value: 'Yes' }],
+      type: 'column',
+    },
   ]
   const { currentTenant } = useSettings()
   const tenantQuery =
@@ -185,7 +190,7 @@ const Page = () => {
       label: 'Set Global Address List Visibility',
       type: 'POST',
       url: '/api/ExecGroupsHideFromGAL',
-      icon: <CippIcons.EyeIcon />,
+      icon: <CippIcons.VisibilityOff />,
       data: {
         ID: 'mail',
         GroupType: 'groupType',
@@ -210,7 +215,7 @@ const Page = () => {
       label: 'Set Group Visibility',
       type: 'POST',
       url: '/api/EditGroup',
-      icon: <CippIcons.Visibility />,
+      icon: <CippIcons.Public />,
       data: {
         groupId: 'id',
         groupType: 'groupType',
@@ -476,6 +481,22 @@ const Page = () => {
       condition: (row) => row?.calculatedGroupType === 'm365',
     },
     {
+      label: 'Enable Hard Deletion Protection (Preview)',
+      type: 'POST',
+      url: '/api/ExecHardDeleteProtection',
+      icon: <CippIcons.Shield />,
+      data: {
+        ID: 'id',
+        Type: '!groups',
+        displayName: 'displayName',
+      },
+      confirmText:
+        'Enable hard deletion protection for [displayName]? Once soft deleted, the group cannot be permanently deleted for seven days. This protection cannot be removed after it is enabled.',
+      multiPost: false,
+      condition: (row) =>
+        row?.onPremisesSyncEnabled !== true && row?.isHardDeleteProtectionEnabled !== true,
+    },
+    {
       label: 'Delete Group',
       type: 'POST',
       url: '/api/ExecGroupsDelete',
@@ -504,6 +525,7 @@ const Page = () => {
       'onPremisesSamAccountName',
       'membershipRule',
       'onPremisesSyncEnabled',
+      'isHardDeleteProtectionEnabled',
     ],
     actions: actions,
   }

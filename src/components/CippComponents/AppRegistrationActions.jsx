@@ -1,5 +1,6 @@
 
 import { CippIcons } from '../../utils/icon-registry'
+import { usePermissions } from '../../hooks/use-permissions'
 import isEqual from 'lodash/isEqual'
 import { CippFormComponent } from './CippFormComponent.jsx'
 import { CertificateCredentialRemovalForm } from './CertificateCredentialRemovalForm.jsx'
@@ -21,7 +22,7 @@ const entraLinkActions = (forHeaderMenu) => {
       ...extra,
     },
     {
-      icon: <CippIcons.Launch />,
+      icon: <CippIcons.VerifiedUser />,
       label: 'View API Permissions',
       link: `https://entra.microsoft.com/[Tenant]/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/CallAnAPI/appId/[appId]/isMSAApp/`,
       pinned: true,
@@ -386,7 +387,7 @@ export const getAppRegistrationPostAndDestructiveActions = (canWriteApplication,
         row?.signInAudience === 'AzureADandPersonalMicrosoftAccount'),
   },
   {
-    icon: <CippIcons.ContentCopy />,
+    icon: <CippIcons.DataObject />,
     label: 'Create Manifest Template (Single-Tenant)',
     type: 'POST',
     color: 'success',
@@ -418,6 +419,12 @@ export const getAppRegistrationPostAndDestructiveActions = (canWriteApplication,
         'passwordCredentials',
         'Tenant',
         'CippStatus',
+        'signInActivity',
+        'lastSignInDateTime',
+        'daysSinceLastSignIn',
+        'lastCredentialSignInDateTime',
+        'unusedCredentialCount',
+        'credentialUse',
       ]
 
       const cleanManifest = { ...row }
@@ -459,7 +466,7 @@ export const getAppRegistrationPostAndDestructiveActions = (canWriteApplication,
     condition: () => canWriteApplication,
   },
   {
-    icon: <CippIcons.Key />,
+    icon: <CippIcons.KeyOff />,
     label: 'Remove Password Credentials',
     type: 'POST',
     color: 'warning',
@@ -515,6 +522,21 @@ export const getAppRegistrationPostAndDestructiveActions = (canWriteApplication,
   ...getFederatedCredentialActions(canWriteApplication, onOwnersChanged),
   getAppOwnerAction(canWriteApplication, 'applications', onOwnersChanged),
   {
+    icon: <CippIcons.Shield />,
+    label: 'Enable Hard Deletion Protection (Preview)',
+    type: 'POST',
+    multiPost: false,
+    url: '/api/ExecHardDeleteProtection',
+    data: {
+      ID: 'id',
+      Type: '!applications',
+      displayName: 'displayName',
+    },
+    confirmText:
+      "Enable hard deletion protection for '[displayName]'? Once soft deleted, the app registration cannot be permanently deleted for seven days. This protection cannot be removed after it is enabled.",
+    condition: (row) => row?.isHardDeleteProtectionEnabled !== true,
+  },
+  {
     icon: <CippIcons.Delete />,
     label: 'Delete App Registration',
     type: 'POST',
@@ -553,7 +575,7 @@ const redirectUrisFromForm = (value) =>
 // must include tenantFilter from the detail page's actionsData.Tenant.
 export const getAppRegistrationEditActions = (canWriteApplication) => [
   {
-    icon: <CippIcons.Edit />,
+    icon: <CippIcons.Login />,
     label: 'Edit Authentication',
     type: 'POST',
     color: 'info',
@@ -665,3 +687,13 @@ export const getAppRegistrationDetailHeaderActions = (canWriteApplication, onOwn
   ...getAppRegistrationEditActions(canWriteApplication),
   ...getAppRegistrationPostAndDestructiveActions(canWriteApplication, onOwnersChanged),
 ]
+
+export const actionSearch = {
+  page: '/tenant/administration/applications/app-registration',
+  idParam: 'appId',
+  useActions: () =>
+    getAppRegistrationDetailHeaderActions(
+      usePermissions().checkPermissions(['Tenant.Application.ReadWrite']),
+      () => {}
+    ),
+}
